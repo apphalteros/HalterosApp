@@ -405,7 +405,7 @@ const srcOf=a=>a.drive?'https://drive.google.com/thumbnail?id='+encodeURICompone
 async function loadLogs(u){try{const L=await call('getLogs',{uid:u});if(S.logsUid!==u)return;for(const p in LS)if(p.startsWith('athletes/'+u+'/logs/'))delete LS[p];for(const id in L)LS['athletes/'+u+'/logs/'+id]=L[id];S.logsLoaded=true;localSync()}catch(e){S.logsLoaded=true;softRender()}}
 function watchLogs(u){if(!u||S.logsUid===u)return;S.logsUid=u;S.logs={};S.logsLoaded=false;loadLogs(u)}
 let busy=false;
-async function refresh(){if(busy||!TOKEN)return;busy=true;try{const all=await call('getAll');const keep={};for(const p in LS)if(p.includes('/logs/'))keep[p]=LS[p];LS={...all,...keep};S.slow=false;localSync();if(S.logsUid)loadLogs(S.logsUid);notifCheck()}catch(e){if(/Sesión inválida/.test(e.message||'')){busy=false;return A.logout()}S.slow=true;softRender()}finally{busy=false}}
+async function refresh(){if(busy||!TOKEN)return;busy=true;try{const all=await call('getAll');const keep={};for(const p in LS)if(p.includes('/logs/'))keep[p]=LS[p];LS={...all,...keep};S.slow=false;S.synced=true;localSync();if(S.logsUid)loadLogs(S.logsUid);notifCheck()}catch(e){if(/Sesión inválida/.test(e.message||'')){busy=false;return A.logout()}S.slow=true;softRender()}finally{busy=false}}
 function setMe(me){S.me={id:me.id,name:me.name,coach:me.coach||null,coachName:me.coachName||null};S.owner=me.role==='coach';S.viewAs=null;S.view=null;S.tab=S.owner?'team':'home'}
 function startApp(){S.view=null;S.viewAs=null;S.tab=role()==='coach'?'team':'home';S.tools.src=role()==='coach'?'manual':'me';if(role()==='athlete')watchLogs(S.me.id);render();scrollTo(0,0);if(!S.poll)S.poll=setInterval(()=>{if(!document.hidden)refresh()},20000);if(pushOn()&&!S.pushChk){S.pushChk=1;setTimeout(()=>pushSetup(false).catch(()=>{}),4000)}}
 async function boot(){
@@ -437,7 +437,7 @@ function view(){let h='';
  if(S.slow)h+=`<div class="banner">Todavía no se puede conectar con los datos del equipo. Revisa tu conexión.</div>`;
  const v=S.view;
  if(v){if(v.t==='plan')return h+vPlan(v.id);if(v.t==='planEdit')return h+vPlanEdit();if(v.t==='athlete')return h+vAthleteDetail(v.id)}
- if(role()==='athlete'&&!myA()&&!['tools','cal','more','rank','pay'].includes(S.tab))return h+(S.loaded.athletes?vOnboard():'<div class="loading">Cargando…</div>');
+ if(role()==='athlete'&&!myA()&&!['tools','cal','more','rank','pay'].includes(S.tab))return h+(S.synced&&S.loaded.athletes?vOnboard():'<div class="loading">Cargando…</div>');
  switch(S.tab){case'home':return h+vHome();case'team':return h+vTeam();case'plans':return h+vPlans();case'cal':return h+vCal();case'profile':return h+vProfile(S.me.id,false);case'tools':return h+vTools();case'shop':return h+vShop();case'rank':return h+vRank();case'pay':return h+vPay();case'more':return h+vMore();case'resumen':return h+vResumen()}
  return h}
 
