@@ -403,16 +403,22 @@ async function upload(file,onProg){if(file.size>30*1024*1024)throw{message:'El a
  for(let i=0;i<n;i++){onProg&&onProg(i,n);await call('uploadChunk',{up,i,b64:await b64Of(file.slice(i*CH,(i+1)*CH))})}
  onProg&&onProg(n,n);return await call('uploadDone',{up,n,name:file.name,type,size:file.size})}
 const srcOf=a=>a.drive?'https://drive.google.com/thumbnail?id='+encodeURIComponent(a.drive)+'&sz=w2000':a.url;
-async function loadLogs(u){try{const L=await call('getLogs',{uid:u});if(S.logsUid!==u)return;for(const p in LS)if(p.startsWith('athletes/'+u+'/logs/'))delete LS[p];for(const id in L)LS['athletes/'+u+'/logs/'+id]=L[id];S.logsLoaded=true;localSync()}catch(e){S.logsLoaded=true;softRender()}}
+async function loadLogs(u){try{const L=await call('getLogs',{uid:u});if(S.logsUid!==u)return;for(const p in LS)if(p.startsWith('athletes/'+u+'/logs/'))delete LS[p];for(const id in L)LS['athletes/'+u+'/logs/'+id]=L[id];S.logsLoaded=true;localSync();if(u===S.me.id)saveSnap()}catch(e){S.logsLoaded=true;softRender()}}
 function watchLogs(u){if(!u||S.logsUid===u)return;S.logsUid=u;S.logs={};S.logsLoaded=false;loadLogs(u)}
+const SNAP='halteros-snap';
+function saveSnap(){try{if(!S.me.id)return;const L2={};for(const p in LS){if(p.includes('/logs/')&&!p.startsWith('athletes/'+S.me.id+'/'))continue;L2[p]=LS[p]}localStorage.setItem(SNAP,JSON.stringify({ts:Date.now(),me:{...S.me,role:S.owner?'coach':'athlete'},coaches:S.coaches||[],athList:S.athList||[],LS:L2}))}catch(e){try{localStorage.removeItem(SNAP)}catch(_){}}}
+function loadSnap(){try{const j=JSON.parse(localStorage.getItem(SNAP)||'null');return j&&j.me&&j.me.id&&j.LS?j:null}catch(e){return null}}
+function prefetchImgs(){try{const wk=mondayOf(ymd());Object.values(S.plans).filter(p=>p.week>=wk).forEach(p=>(p.images||[]).forEach(im=>{const i=new Image();i.src=srcOf(im)}))}catch(e){}}
 let busy=false;
-async function refresh(){if(busy||!TOKEN)return;busy=true;try{const all=await call('getAll');const keep={};for(const p in LS)if(p.includes('/logs/'))keep[p]=LS[p];LS={...all,...keep};S.slow=false;S.synced=true;localSync();if(S.logsUid)loadLogs(S.logsUid);notifCheck()}catch(e){if(/Sesión inválida/.test(e.message||'')){busy=false;return A.logout()}S.slow=true;softRender()}finally{busy=false}}
+async function refresh(){if(busy||!TOKEN)return;busy=true;try{const all=await call('getAll');const keep={};for(const p in LS)if(p.includes('/logs/'))keep[p]=LS[p];LS={...all,...keep};S.slow=false;S.offline=null;S.synced=true;localSync();if(S.logsUid)loadLogs(S.logsUid);notifCheck();saveSnap();setTimeout(prefetchImgs,1500)}catch(e){if(/Sesión inválida/.test(e.message||'')){busy=false;return A.logout()}if(S.offline)softRender();else{S.slow=true;softRender()}}finally{busy=false}}
 function setMe(me){S.me={id:me.id,name:me.name,coach:me.coach||null,coachName:me.coachName||null};S.owner=me.role==='coach';S.viewAs=null;S.view=null;S.tab=S.owner?'team':'home'}
 function startApp(){S.view=null;S.viewAs=null;S.tab=role()==='coach'?'team':'home';S.tools.src=role()==='coach'?'manual':'me';if(role()==='athlete')watchLogs(S.me.id);render();scrollTo(0,0);if(!S.poll)S.poll=setInterval(()=>{if(!document.hidden)refresh()},20000);if(pushOn()&&!S.pushChk){S.pushChk=1;setTimeout(()=>pushSetup(false).catch(()=>{}),4000)}}
 async function boot(){
- try{const st=await call('status');S.coachSet=st.coachSet;S.coaches=st.coaches||[];S.athList=st.athletes||[]}catch(e){S.bootErr=e.message;S.ready=true;render();return}
- if(TOKEN){try{setMe(await call('me'))}catch(e){TOKEN=null;try{localStorage.removeItem('halteros-token')}catch(_){}}}
- S.ready=true;if(S.me.id){render();await refresh();startApp()}else render()}
+ const sn=TOKEN?loadSnap():null;let started=false;
+ if(sn){try{S.coaches=sn.coaches;S.athList=sn.athList;setMe(sn.me);LS=sn.LS;S.synced=true;S.offline=navigator.onLine===false?sn.ts:null;S.ready=true;localSync();startApp();started=true}catch(e){started=false}}
+ try{const st=await call('status');S.coachSet=st.coachSet;S.coaches=st.coaches||[];S.athList=st.athletes||[]}catch(e){if(started){S.offline=sn.ts;softRender();window.addEventListener('online',()=>{S.offline=null;boot()},{once:true});return}S.bootErr=e.message;S.ready=true;render();return}
+ if(TOKEN){try{const me=await call('me');if(!started||me.id!==S.me.id){setMe(me);started=false}else S.me={...S.me,name:me.name,coach:me.coach||null,coachName:me.coachName||null}}catch(e){if(/Sesión inválida|inválid|expir/i.test(e.message||'')||!started){TOKEN=null;try{localStorage.removeItem('halteros-token');localStorage.removeItem(SNAP)}catch(_){}if(started)return A.logout()}else{S.offline=sn.ts;softRender();return}}}
+ S.ready=true;if(S.me.id){if(!started)render();await refresh();if(!started)startApp()}else render()}
 /* app instalable */
 let installEvt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(S.tab==='more')softRender()});
 window.addEventListener('appinstalled',()=>{installEvt=null;toast('¡App instalada! 📲')});
@@ -435,7 +441,7 @@ function softRender(){if(!S.ready)return;const ae=document.activeElement;if(ae&&
 function view(){let h='';
  if(!S.me.id)return vLogin();
  if(!S.owner&&!S.me.coach)return vPickCoach();
- if(S.slow)h+=`<div class="banner">Todavía no se puede conectar con los datos del equipo. Revisa tu conexión.</div>`;
+ if(S.slow||S.offline)h+=S.offline?`<div class="banner">📴 Sin internet · estás viendo lo guardado ${ago(S.offline)}. Puedes ver tu plani y tus kilos; para registrar o agendar necesitas conexión.</div>`:`<div class="banner">Todavía no se puede conectar con los datos del equipo. Revisa tu conexión.</div>`;
  const v=S.view;
  if(v){if(v.t==='plan')return h+vPlan(v.id);if(v.t==='planEdit')return h+vPlanEdit();if(v.t==='athlete')return h+vAthleteDetail(v.id)}
  if(role()==='athlete'&&!myA()&&!['tools','cal','more','rank','pay'].includes(S.tab))return h+(S.synced&&S.loaded.athletes?vOnboard():'<div class="loading">Cargando…</div>');
@@ -484,7 +490,7 @@ function alertsFor(a){const out=[];const t=ymd();{const ls=licStat(a);if(ls.k===
 function weekCount(a){const m=mondayOf(ymd());return(a.lastLogs||[]).filter(l=>l.d>=m).length}
 function vTeam(){const list=athleteList();const t=ymd();const orphans=Object.entries(S.athletes).filter(([i,a])=>!a.coach);
  let h=`<div class="hero2"><div class="bgl" style="background-image:url(${ASOBG})"></div><img class="dog" src="${DOGC}" alt="Halteros"><div class="txt"><div class="sf">#SOMOS<span>FUERTES</span></div><div class="bar3"><i></i><i></i><i></i></div><div class="sub">Profe ${esc(S.me.name)} · Halteros · Centro de entrenamiento</div></div></div><div class="row sp"><div><h1 style="margin:0">Mi equipo</h1><div class="sm mut">Profe ${esc(S.me.name)}</div></div><div class="row" style="gap:6px"><button class="btn sm sec" onclick="A.tab('resumen')">📊 Resumen</button><button class="btn sm sec" onclick="A.lics()">🪪 Licencias</button><button class="btn sm" onclick="A.addAthlete()">+ Atleta</button></div></div>`;
- h+=coachDay();
+ h+=bdayHTML();h+=coachDay();
  const al=list.map(([id,a])=>[id,a,alertsFor(a)]).filter(x=>x[2].length);
  if(al.length)h+=`<div class="card cc" style="--cc:#ff4d4f"><div class="sec-t">Alertas</div>${al.map(([id,a,x])=>`<div class="li click" onclick="A.open('athlete','${id}')"><div class="av" style="background:${avc(a.name)}26;color:${avc(a.name)}">${esc(initials(a.name))}</div><div class="f1"><div class="b">${esc(a.name)}</div><div>${x.map(([c,m])=>`<span class="pill ${c}">${esc(m)}</span>`).join(' ')}</div></div></div>`).join('')}</div>`;
  const tmF=S.tmF||'all';const cntF=k=>list.filter(([id])=>id[0]!=='c'&&planStat(id).k===k).length;const listF=tmF==='all'?list:list.filter(([id])=>id[0]!=='c'&&planStat(id).k===tmF);
@@ -1769,7 +1775,7 @@ A.doLogin=async()=>{const L=S.lg;if(S.lgBusy)return;
   else r=await call('login',{role:'athlete',name:L.name,pin:L.pin});
   TOKEN=r.token;try{localStorage.setItem('halteros-token',TOKEN)}catch(e){}setMe(r.me);S.lg={step:'role'};S.lgBusy=false;render();await refresh();startApp()}
  catch(e){S.lgBusy=false;render();toast(e.message||'Error')}};
-A.logout=()=>{S.lg=lgFromUrl();S.rank=null;call('status').then(st=>{S.coachSet=st.coachSet;S.coaches=st.coaches||[];S.athList=st.athletes||[];if(!S.me.id)render()}).catch(()=>{});TOKEN=null;try{localStorage.removeItem('halteros-token')}catch(e){}clearInterval(S.poll);S.poll=null;LS={};S.me={id:null,name:''};S.owner=false;S.viewAs=null;S.view=null;S.logsUid=null;S.modal=null;renderModal();localSync();render()};
+A.logout=()=>{S.lg=lgFromUrl();S.rank=null;call('status').then(st=>{S.coachSet=st.coachSet;S.coaches=st.coaches||[];S.athList=st.athletes||[];if(!S.me.id)render()}).catch(()=>{});TOKEN=null;try{localStorage.removeItem('halteros-token');localStorage.removeItem(SNAP)}catch(e){}clearInterval(S.poll);S.poll=null;LS={};S.me={id:null,name:''};S.owner=false;S.viewAs=null;S.view=null;S.logsUid=null;S.modal=null;renderModal();localSync();render()};
 A.resetPin=async u=>{const el=$('#newpin');const pin=el&&el.value.trim();if(!/^\d{4,6}$/.test(pin||''))return toast('El PIN debe tener 4 a 6 números');try{await call('resetPin',{uid:u,pin});el.value='';toast('PIN cambiado')}catch(e){errToast(e)}};
 
 function vPickCoach(){return`<div class="card cc" style="--cc:#8b5cf6"><h2>¿Quién es tu profe?</h2><div class="sm mut">Elige a tu profe para ver su planificación y sus horarios.</div><label>Profe</label><select onchange="S.pick=this.value"><option value="">Elige…</option>${(S.coaches||[]).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><button class="btn full" style="margin-top:14px" onclick="A.pickCoach()">Continuar</button></div>`}
@@ -1871,6 +1877,13 @@ A.planImg=async(id,withKg)=>{const p=S.plans[id];if(!p||!(p.sessions||[]).length
 
 function planPreview(id,a){const p=S.plans[id];if(!p)return'';const ath=S.pvKg?a:null;const key=id+'|'+(p.updatedAt||'')+'|'+(ath?(ath.id||S.previewAth||S.me.id)+JSON.stringify(ath.rms||{}):'-');S._pv=S._pv||{};if(!S._pv[key]){try{S._pv[key]=planCanvas(p,ath).toDataURL('image/png')}catch(e){return''}}return S._pv[key]}
 A.zoomPlanImg=id=>{const p=S.plans[id];const a=role()==='coach'?S.athletes[S.previewAth]:myA();const src=planPreview(id,a);openModal({t:'img',v:{src,wide:Math.min(7,(p.sessions||[]).length)||1,name:((p.title||'Plani')+(S.pvKg&&a?' - '+(a.name||''):'')).replace(/[\\/:*?"<>|]+/g,'').slice(0,80)}})};
+
+function bdayHTML(){try{const t=new Date(ymd()+'T12:00:00');const L=[];let sin=0;
+ athleteList().filter(([u])=>u[0]!=='c').forEach(([u,a])=>{if(!a.dob||!/^\d{4}-\d{2}-\d{2}/.test(a.dob)){sin++;return}let d=new Date(t.getFullYear()+a.dob.slice(4,10)+'T12:00:00');if(d<t)d=new Date((t.getFullYear()+1)+a.dob.slice(4,10)+'T12:00:00');const n=Math.round((d-t)/864e5);if(n<=7)L.push({u,a,n,d,age:d.getFullYear()-(+a.dob.slice(0,4))})});
+ if(!L.length)return'';L.sort((x,y)=>x.n-y.n);const hoy=L.filter(x=>x.n===0),prox=L.filter(x=>x.n>0);const grp=agCfg().cumpleGrupo!==false;
+ const msg=x=>'¡Feliz cumpleaños, '+(x.a.name||'').split(' ')[0]+'! 🎂🎉 Que tengas un gran día y sigas rompiéndola en la tarima 💪 Te saluda todo Halteros.';
+ return`<div class="card cc" style="--cc:#ec4899"><div class="sec-t">🎂 Cumpleaños</div>${hoy.map(x=>`<div class="li" style="padding:8px 0"><div class="f1"><div class="b">🎉 Hoy: ${esc(x.a.name||'')}</div><div class="xs mut">Cumple ${x.age} años</div></div><a class="btn sm" style="text-decoration:none" href="${waLink(x.a.phone||'',msg(x))}" target="_blank" rel="noopener">💬 Saludar</a></div>`).join('')}${prox.length?`<div class="xs mut" style="margin:${hoy.length?'8px':'2px'} 0 4px">Próximos 7 días</div>${prox.map(x=>`<div class="row sp sm" style="padding:3px 0"><span>${esc(x.a.name||'')}</span><span class="mut">${x.n===1?'mañana':fmtD(ymd(x.d),{weekday:'short',day:'numeric',month:'short'})} · ${x.age} años</span></div>`).join('')}`:''}<div class="row sp" style="margin-top:10px;align-items:center;gap:8px"><span class="xs mut f1">Notificación al equipo el día del cumple</span><button class="btn sm ${grp?'':'sec'}" onclick="A.cumpleGrupo(${!grp})">${grp?'✓ Activada':'Desactivada'}</button></div>${sin?`<div class="xs mut" style="margin-top:6px">${sin} atleta${sin>1?'s':''} sin fecha de nacimiento.</div>`:''}</div>`}catch(e){return''}}
+A.cumpleGrupo=v=>{agPut({cumpleGrupo:!!v});toast(v?'🎂 El equipo recibirá aviso de los cumpleaños':'Aviso al equipo desactivado')};
 </script>
 </body>
 </html>
