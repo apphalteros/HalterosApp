@@ -1900,5 +1900,52 @@ const PUT_CON=["¡PROFE #%&@! ¿QUÉ #$%& ERA ESE DÍA 1?! 🤬", "PROFE, ¡LA $
 A.puteoSend=async()=>{const v=S.modal.v;v.busy=true;renderModal();try{await call('puteo',{msg:v.msg,con:!!v.con});A.closeModal();toast(v.con?'🤬 Puteada enviada. Que Dios te pille confesado 🙏':'😤 Reclamo enviado al profe')}catch(e){v.busy=false;renderModal();errToast(e)}};
 A.puteo=con=>{const L=con?PUT_CON:PUT_SIN;openModal({t:'puteo',v:{con,msg:L[Math.floor(Math.random()*L.length)],paid:false}})};
 </script>
+<!-- Saludos por fechas especiales: Navidad, Año Nuevo, Fiestas Patrias, Día del Entrenador, etc. Sale una vez al día. -->
+<style>
+#fx-saludo{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:18px;background:rgba(0,0,0,.55);animation:fxIn .3s ease}
+#fx-saludo .fx-card{position:relative;width:min(380px,100%);background:var(--card,#fff);color:var(--tx,#111);border:1px solid var(--line,rgba(0,0,0,.1));border-radius:22px;padding:22px 20px 18px;text-align:center;font-family:Barlow,system-ui,sans-serif;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+#fx-saludo h2{margin:6px 0 6px;font:800 28px/1.1 "Barlow Condensed",Barlow,system-ui,sans-serif;letter-spacing:.3px}
+#fx-saludo p{margin:0 0 16px;color:var(--mut,#667);font-size:15px;line-height:1.45}
+#fx-saludo .fx-ok{width:100%;border:0;border-radius:14px;padding:12px;font:700 16px Barlow,system-ui,sans-serif;background:var(--acc,#e63946);color:#fff;cursor:pointer}
+#fx-saludo .fx-x{position:absolute;top:6px;right:10px;background:none;border:0;color:var(--mut,#667);font-size:24px;line-height:1;cursor:pointer;padding:6px}
+#fx-saludo svg{display:block;width:100%;height:auto;max-height:150px}
+#fx-saludo .fx-bar{animation:fxLift 2.4s ease-in-out infinite}
+@keyframes fxIn{from{opacity:0}to{opacity:1}}
+@keyframes fxLift{0%,100%{transform:translateY(14px)}45%,60%{transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){#fx-saludo,#fx-saludo .fx-bar{animation:none}}
+</style>
+<script>
+(function(){
+  var hoy=new Date(), m=hoy.getMonth()+1, d=hoy.getDate(), y=hoy.getFullYear(), md=m*100+d;
+  function entre(a,b){return md>=a&&md<=b;}
+  var F=[
+    {ok:entre(1220,1226), k:'navidad', e:'🎄', t:'¡Feliz Navidad!', s:'Que esta Navidad venga cargada como una barra de récord: con salud, familia y muchos PR. Gracias por entrenar con nosotros.', c:['#c1121f','#2d6a4f','#f4d35e']},
+    {ok:md>=1231||md<=102, k:'anonuevo', e:'🎆', t:'¡Feliz Año '+(m===12?y+1:y)+'!', s:'Nuevo año, nuevas marcas. Que cada arranque y cada envión te acerquen a tus metas. ¡A darlo todo en la tarima!', c:['#d4af37','#1d3557','#c0c4cc']},
+    {ok:entre(917,919), k:'fiestaspatrias', e:'🇨🇱', t:'¡Felices Fiestas Patrias!', s:'Celebra con todo, pero no te olvides de volver a la barra después del 18. ¡Viva Chile!', c:['#d52b1e','#0039a6','#e9ecef']},
+    {ok:md===1016, k:'entrenador', e:'🏋️', t:'¡Feliz Día del Entrenador!', s:'Gracias a los profes que corrigen cada tirón y cada recepción. Detrás de cada levantamiento hay un gran entrenador.', c:['#e63946','#457b9d','#f1c453']},
+    {ok:md===214, k:'amistad', e:'💪', t:'¡Feliz Día de la Amistad!', s:'Los amigos de la tarima son los que te gritan "¡arriba!" en el último intento. Gracias por ser parte de este equipo.', c:['#ff4d6d','#c9184a','#ffb3c1']},
+    {ok:md===501, k:'trabajador', e:'🔧', t:'¡Feliz Día del Trabajador!', s:'Hoy se descansa… pero mañana la barra te espera. ¡Buen día a todos!', c:['#e63946','#1d3557','#a8dadc']}
+  ];
+  var f=null;for(var i=0;i<F.length;i++){if(F[i].ok){f=F[i];break;}}
+  if(!f)return;
+  var key='fx-saludo-'+f.k+'-'+hoy.toDateString();
+  try{if(localStorage.getItem(key))return;}catch(_){}
+  function disco(x,w,h,col){return '<rect x="'+x+'" y="'+(70-h/2)+'" width="'+w+'" height="'+h+'" rx="4" fill="'+col+'"/>';}
+  var c=f.c, svg='<svg viewBox="0 0 300 140" aria-hidden="true"><g class="fx-bar">'+
+    '<rect x="14" y="66" width="272" height="8" rx="4" fill="#9aa0a8"/>'+
+    '<rect x="58" y="61" width="9" height="18" rx="2" fill="#6c727a"/><rect x="233" y="61" width="9" height="18" rx="2" fill="#6c727a"/>'+
+    disco(67,17,104,c[0])+disco(84,12,80,c[1])+disco(96,8,52,c[2])+
+    disco(216,17,104,c[0])+disco(204,12,80,c[1])+disco(196,8,52,c[2])+
+    '</g><text x="150" y="44" text-anchor="middle" font-size="30">'+f.e+'</text></svg>';
+  function mostrar(){
+    var ov=document.createElement('div');ov.id='fx-saludo';ov.setAttribute('role','dialog');ov.setAttribute('aria-label',f.t);
+    ov.innerHTML='<div class="fx-card"><button class="fx-x" type="button" aria-label="Cerrar">×</button>'+svg+'<h2>'+f.t+'</h2><p>'+f.s+'<br><b>— Equipo Halteros</b></p><button class="fx-ok" type="button">¡Gracias!</button></div>';
+    function cerrar(){try{localStorage.setItem(key,'1');}catch(_){}ov.remove();}
+    ov.addEventListener('click',function(e){if(e.target===ov||e.target.closest('.fx-x')||e.target.closest('.fx-ok'))cerrar();});
+    document.body.appendChild(ov);
+  }
+  if(document.readyState==='complete')setTimeout(mostrar,1200);else window.addEventListener('load',function(){setTimeout(mostrar,1200);});
+})();
+</script>
 </body>
 </html>
