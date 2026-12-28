@@ -413,7 +413,26 @@ function saveSnap(){try{if(!S.me.id)return;const L2={};for(const p in LS){if(p.i
 function loadSnap(){try{const j=JSON.parse(localStorage.getItem(SNAP)||'null');return j&&j.me&&j.me.id&&j.LS?j:null}catch(e){return null}}
 function prefetchImgs(){try{const wk=mondayOf(ymd());Object.values(S.plans).filter(p=>p.week>=wk).forEach(p=>(p.images||[]).forEach(im=>{const i=new Image();i.src=srcOf(im)}))}catch(e){}}
 let busy=false;
-async function refresh(){if(busy||!TOKEN)return;busy=true;const t0=Date.now();try{const all=await call('getAll');const keep={};for(const p in LS)if(p.includes('/logs/'))keep[p]=LS[p];for(const p in PW){const w=PW[p];if(!w.d||w.d>t0-1500){if(p in LS)keep[p]=LS[p];else delete all[p]}else if(Date.now()-w.d>60000)delete PW[p]}LS={...all,...keep};S.slow=false;S.offline=null;S.synced=true;localSync();if(S.logsUid)loadLogs(S.logsUid);notifCheck();saveSnap();setTimeout(prefetchImgs,1500)}catch(e){if(/Sesión inválida/.test(e.message||'')){busy=false;return A.logout()}if(S.offline)softRender();else{S.slow=true;softRender()}}finally{busy=false}}
+// Horario especial fin de año 2026 (se aplica una sola vez, desde la sesión del profe)
+async function fxAnoNuevo(){try{
+ if(!S.owner||S.fxNY||ymd()>'2026-12-31'||LS['config/fxny26_'+S.me.id])return;S.fxNY=1;
+ const N=['10:00','11:30','16:00','17:30','19:00','20:30'];
+ const T={'2026-12-28':N.map(t=>[t,90]),'2026-12-29':N.map(t=>[t,90]),'2026-12-30':N.map(t=>[t,90]),'2026-12-31':[['10:30',90],['12:00',90],['15:00',120]],'2027-01-01':[],'2027-01-02':[]};
+ const items=[],dels=[],skip=[],keepK=new Set();
+ for(const d in T){const want=new Map(T[d]);const ex=Object.entries(S.slots).filter(([i,x])=>x.date===d);const have=new Set();
+  ex.forEach(([i,x])=>{if(want.has(x.time)&&!have.has(x.time)){have.add(x.time);keepK.add(d+' '+x.time);if(+x.dur!==want.get(x.time))items.push({path:'slots/'+i,data:{...clone(x),dur:want.get(x.time)}})}else{dels.push('slots/'+i);skip.push(d+' '+x.time)}});
+  const g=uid();want.forEach((dur,t)=>{keepK.add(d+' '+t);if(!have.has(t))items.push({path:'slots/'+uid(),data:{date:d,time:t,dur,cap:capDef(),title:'Entrenamiento',notes:'Horario fin de año',group:g}})});
+  if(!want.size)skip.push(d);
+  ['10:00','11:30','16:00','17:30','19:00','20:30'].forEach(t=>{if(!want.has(t))skip.push(d+' '+t)})}
+ const sk=new Set((agCfg().skip||[]).filter(k=>!keepK.has(k)));skip.forEach(k=>sk.add(k));
+ if(!await agPut({skip:[...sk].filter(x=>String(x).slice(0,10)>=ymd()).sort()}))throw 0;
+ if(items.length&&!await putMany(items))throw 0;
+ if(dels.length&&!await delMany(dels))throw 0;
+ await put('config/aviso_'+S.me.id,{ts:Date.now(),coach:S.me.id,title:'📅 Horarios 28 al 31 de diciembre',msg:'Lunes 28, martes 29 y miércoles 30: 10:00 · 11:30 · 16:00 · 17:30 · 19:00 · 20:30\nJueves 31: 10:30 a 12:00 · 12:00 a 13:30 · 15:00 a 17:00\nViernes 1 y sábado 2 de enero: cerrado.\nLunes 4 de enero: inicio del básico preparatorio 💪\nSi tenías hora en un horario que ya no está, reserva de nuevo. ¡Feliz año nuevo! 🎉'});
+ await put('config/fxny26_'+S.me.id,{ts:Date.now(),creados:items.length,borrados:dels.length});
+ toast('Horario de fin de año cargado ✅');softRender();
+}catch(e){S.fxNY=0}}
+async function refresh(){if(busy||!TOKEN)return;busy=true;const t0=Date.now();try{const all=await call('getAll');const keep={};for(const p in LS)if(p.includes('/logs/'))keep[p]=LS[p];for(const p in PW){const w=PW[p];if(!w.d||w.d>t0-1500){if(p in LS)keep[p]=LS[p];else delete all[p]}else if(Date.now()-w.d>60000)delete PW[p]}LS={...all,...keep};S.slow=false;S.offline=null;S.synced=true;localSync();if(S.logsUid)loadLogs(S.logsUid);notifCheck();setTimeout(fxAnoNuevo,500);saveSnap();setTimeout(prefetchImgs,1500)}catch(e){if(/Sesión inválida/.test(e.message||'')){busy=false;return A.logout()}if(S.offline)softRender();else{S.slow=true;softRender()}}finally{busy=false}}
 function setMe(me){S.me={id:me.id,name:me.name,coach:me.coach||null,coachName:me.coachName||null};S.owner=me.role==='coach';S.viewAs=null;S.view=null;S.tab=S.owner?'team':'home'}
 function startApp(){S.view=null;S.viewAs=null;S.tab=role()==='coach'?'team':'home';S.tools.src=role()==='coach'?'manual':'me';if(role()==='athlete')watchLogs(S.me.id);render();scrollTo(0,0);if(!S.poll)S.poll=setInterval(()=>{if(!document.hidden)refresh()},20000);if(pushOn()&&!S.pushChk){S.pushChk=1;setTimeout(()=>pushSetup(false).catch(()=>{}),4000)}}
 async function boot(){
